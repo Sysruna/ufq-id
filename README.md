@@ -68,6 +68,7 @@ REDIS_URL=redis://127.0.0.1:6379 npm test
 
 - [SPEC.md](SPEC.md) — UFQ-ID Protocol & Wire Specification (`v0.1.0-draft`)
 - [docs/GAP_ANALYSIS.md](docs/GAP_ANALYSIS.md) — Specification cross-check, explicit assumptions, and remaining risks
+- [docs/AUDIT_AND_IMPROVEMENTS.md](docs/AUDIT_AND_IMPROVEMENTS.md) — Security findings, fixes, browser-only relay hardening, and CI verification
 - [docs/SDK_SPEC.md](docs/SDK_SPEC.md) — Phase 1 SDK & FFI Specification
 - [docs/API_INTEGRATION_GUIDE.md](docs/API_INTEGRATION_GUIDE.md) — Edge Ingress, `/v1/claim`, `/v1/resync`, `X-UFQ-Next-Hint`, RFC 9457
 - [docs/SECURITY_CHECKLIST.md](docs/SECURITY_CHECKLIST.md) — Phase 1 & Phase 2 Security Verification Checklist
