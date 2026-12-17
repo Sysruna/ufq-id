@@ -1,0 +1,27 @@
+# Rust
+/target/
+Cargo.lock
+
+# Node / TypeScript
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Secrets & Local Env
+.env
+.env.*
+*.pem
+*.key

@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify required OSS files
+        run: |
+          for f in README.md SPEC.md LICENSE SECURITY.md CONTRIBUTING.md test-vectors/v0.1.0-draft.schema.json; do
+            test -s "$f" || (echo "Missing or empty: $f" && exit 1)
+          done
+      - name: Validate JSON test-vector schema
+        run: python3 -m json.tool test-vectors/v0.1.0-draft.schema.json > /dev/null
+      - name: Check Apache-2.0 License header
+        run: grep -q "Apache License" LICENSE
