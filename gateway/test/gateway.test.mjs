@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Redis from 'ioredis';
-import { extractUfqId } from '../src/ingress.mjs';
+import { extractUfqId, extractSessionId } from '../src/ingress.mjs';
 import { InMemoryAtomicCasStore, RedisLuaCasStore } from '../src/redis-store.mjs';
 import { createGatewayServer } from '../src/server.mjs';
 import { deriveRootSeed, deriveStep, deriveResyncProof } from '../../bindings/typescript/src/index.mjs';
@@ -134,5 +134,114 @@ test('Live Redis Lua EVALSHA CAS Gateway (when REDIS_URL is set)', { skip: !proc
     await runGatewaySuite(store, 'redis');
   } finally {
     await redis.quit();
+  }
+});
+
+test('Headerless SPA extraction (X-UFQ-ID header + ufq_session query/form)', () => {
+  const sampleId = vf.vectors[0].expected_id_n;
+  assert.deepEqual(extractUfqId({ headers: { 'x-ufq-id': sampleId } }), { id: sampleId, channel: 'header' });
+  assert.equal(extractSessionId({ url: `/v1/verify?ufq_session=sess_q_1&ufq_id=${sampleId}` }), 'sess_q_1');
+  assert.equal(
+    extractSessionId({ contentType: 'application/x-www-form-urlencoded', rawBody: 'ufq_session=sess_f_1&ufq_id=x' }),
+    'sess_f_1'
+  );
+  assert.equal(extractSessionId({ headers: { 'x-ufq-session': 'sess_h_1' } }), 'sess_h_1');
+});
+
+test('Audit hardening: counter drift (422), resync replay blocked (401), 404 RFC 9457, Browser-Only Agent flow', async () => {
+  let fixedTb = 59915600;
+  const store = new InMemoryAtomicCasStore({ maxCounterDrift: 64 });
+  const server = createGatewayServer({ store, nowTb: () => fixedTb });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    // 404 RFC 9457 returns Not Found (not Bad Request)
+    const r404 = await fetch(`${base}/v1/nonexistent`);
+    assert.equal(r404.status, 404);
+    const p404 = await r404.json();
+    assert.equal(p404.title, 'Not Found');
+    assert.equal(p404.code, 'NOT_FOUND');
+
+    const kInitHex = vf.root_seed_vector.input_k_init;
+    const s0Hex = vf.root_seed_vector.expected_root_seed_s0;
+    const s0 = Buffer.from(s0Hex, 'hex');
+    const sessionId = `sess_browser_${Date.now()}`;
+
+    const rClaim = await fetch(`${base}/v1/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ k_init: kInitHex, session_id: sessionId, root_seed: s0Hex }),
+    });
+    assert.equal(rClaim.status, 200);
+
+    // Browser GET /browser renders HTML form with Cache-Control: no-store
+    const rPage = await fetch(`${base}/browser?ufq_session=${sessionId}`);
+    assert.equal(rPage.status, 200);
+    assert.match(rPage.headers.get('cache-control') || '', /no-store/);
+    assert.match(await rPage.text(), /<form method="POST" action="\/browser\/verify">/);
+
+    // Browser POST /browser/verify succeeds without custom HTTP headers
+    const step0 = deriveStep(s0, fixedTb, 0);
+    const rVerify = await fetch(`${base}/browser/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ ufq_session: sessionId, ufq_id: step0.id, payload: 'hello' }).toString(),
+    });
+    assert.equal(rVerify.status, 200);
+    assert.equal(rVerify.headers.get('x-ufq-next-hint'), `tb=${fixedTb};n=1`);
+    const verifyHtml = await rVerify.text();
+    assert.match(verifyHtml, /tb=59915600;n=1/);
+    assert.ok(!verifyHtml.includes(s0Hex), 'Root seed must never appear in HTML');
+
+    // Counter drift (> 64) inside T_b ± 1 returns 422 COUNTER_DRIFT_OUT_OF_WINDOW and shows Resync form
+    const drifted = deriveStep(step0.nextSeed, fixedTb, 70);
+    const rDrift = await fetch(`${base}/browser/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ ufq_session: sessionId, ufq_id: drifted.id }).toString(),
+    });
+    assert.equal(rDrift.status, 422);
+    const driftHtml = await rDrift.text();
+    assert.match(driftHtml, /COUNTER_DRIFT_OUT_OF_WINDOW/);
+    assert.match(driftHtml, /action="\/browser\/resync"/);
+
+    // Browser resync recovers cleanly
+    const proofHex = deriveResyncProof(step0.nextSeed, fixedTb, 70);
+    const rResync = await fetch(`${base}/browser/resync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        ufq_session: sessionId,
+        new_tb: String(fixedTb),
+        new_counter: '70',
+        proof: proofHex,
+      }).toString(),
+    });
+    assert.equal(rResync.status, 200);
+    assert.equal(rResync.headers.get('x-ufq-next-hint'), `tb=${fixedTb};n=70`);
+
+    // Replaying the exact same resync proof MUST be rejected with 401
+    const rResyncReplay = await fetch(`${base}/v1/resync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_id: sessionId, new_tb: fixedTb, new_counter: 70, proof: proofHex }),
+    });
+    assert.equal(rResyncReplay.status, 401);
+    const pReplay = await rResyncReplay.json();
+    assert.equal(pReplay.code, 'RESYNC_PROOF_REPLAYED');
+    assert.ok(!JSON.stringify(pReplay).includes(proofHex), 'Proof must never leak in error body');
+
+    // Non-monotonic resync counter (lower than current) MUST be rejected with 401
+    const backwardProof = deriveResyncProof(step0.nextSeed, fixedTb, 5);
+    const rBack = await fetch(`${base}/v1/resync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_id: sessionId, new_tb: fixedTb, new_counter: 5, proof: backwardProof }),
+    });
+    assert.equal(rBack.status, 401);
+    assert.equal((await rBack.json()).code, 'NON_MONOTONIC_RESYNC_COUNTER');
+  } finally {
+    server.close();
   }
 });

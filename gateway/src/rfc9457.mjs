@@ -14,6 +14,11 @@ export function buildProblem(status, code, instance = undefined) {
       title: 'Forbidden',
       detail: 'Access denied by AuthZEN policy guard.',
     },
+    404: {
+      type: 'https://ufq-id.dev/problems/not-found',
+      title: 'Not Found',
+      detail: 'Requested gateway endpoint does not exist.',
+    },
     409: {
       type: 'https://ufq-id.dev/problems/k-init-already-claimed',
       title: 'Conflict',

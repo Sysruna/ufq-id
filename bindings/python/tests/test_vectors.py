@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 import pytest
-from ufq_id import DynamicIdEngine, derive_root_seed, derive_step
+from ufq_id import DEFAULT_BUCKET_SECONDS, DEFAULT_MAX_COUNTER_DRIFT, DynamicIdEngine, derive_resync_proof, derive_root_seed, derive_step
 
 VECTORS_PATH = Path(__file__).resolve().parents[3] / "test-vectors" / "v0.1.0-draft.vectors.json"
 
@@ -28,3 +28,13 @@ def test_cross_language_vectors():
     engine.destroy()
     with pytest.raises(RuntimeError):
         engine.next_id(59915602, 43)
+
+
+def test_constants_and_resync_proof_parity():
+    assert DEFAULT_BUCKET_SECONDS == 30
+    assert DEFAULT_MAX_COUNTER_DRIFT == 64
+    seed = bytes.fromhex("01" * 32)
+    proof = derive_resync_proof(seed, 59915600, 10)
+    assert len(proof) == 64
+    assert proof == derive_resync_proof(seed, 59915600, 10)
+    assert proof != derive_resync_proof(seed, 59915600, 11)

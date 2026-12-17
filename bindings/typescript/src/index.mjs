@@ -5,6 +5,8 @@ export const CTX_ID = 'ufq-id v0.1.0 id';
 export const CTX_NEXT_SEED = 'ufq-id v0.1.0 next_seed';
 export const CTX_RESYNC = 'ufq-id v0.1.0 resync';
 export const ID_PREFIX = 'ufq1_';
+export const DEFAULT_BUCKET_SECONDS = 30;
+export const DEFAULT_MAX_COUNTER_DRIFT = 64;
 
 function toBe64(value) {
   const buf = new Uint8Array(8);
