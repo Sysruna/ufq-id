@@ -1,49 +1,58 @@
 # UFQ-ID Protocol & Crypto Core SDK Specification (`v0.1.0-draft`)
 
-## 1. 개요 (Overview)
+## 1. Overview
 
-- **공식 명칭**: UFQ-ID (Ultra-Fast Quantum-Resistant Identifier / 초고속 양자 내성 식별자)
-- **목적**: 다중 AI 에이전트 환경에서 세션 식별자 탈취·재전송 공격을 차단하고, 양자 내성 키 교환 및 초고속 상태 전이를 지원하는 1회성 동적 식별자 프로토콜 및 암호 코어 SDK.
-- **표준 및 레지스트리 중복 확인**: IT·보안 표준 및 주요 패키지 레지스트리(GitHub, crates.io, npm, PyPI) 내 중복 미발견 확인.
+- **Official Name**: UFQ-ID (Ultra-Fast Quantum-Resistant Identifier)
+- **Purpose**: Prevent session identifier hijacking and replay attacks in multi-agent AI and distributed environments through post-quantum key establishment (**ML-KEM-768**) and sub-microsecond one-time identifier state transitions (**BLAKE3-KDF** hybrid ratchet).
+- **Registry Uniqueness**: Verified clear across GitHub, crates.io, npm, and PyPI under the `ufq-id` / `ufq-id-core` / `@ufq-id/core` namespaces and `ufq1_` wire prefix.
 
-## 2. Phase 1 와이어 & 수명주기 명세 (`v0.1.0-draft`)
+## 2. Phase 1 Wire & Lifecycle Specification (`v0.1.0-draft`)
 
-### 2.1 발급 상태 (`K_init`)
-- 최초 발급된 1회용 등록 키(`K_init`) 상태로 시작합니다.
+### 2.1 Issuance (`K_init`)
+A session begins with a single-use 32-byte initial registration key (`K_init`).
 
-### 2.2 첫 호출 귀속 (Claim-on-First-Use / TOFU)
-- `POST /v1/claim` 호출 시 `K_init`을 즉시 소진(폐기)하고, `ML-KEM-768` 기반 키 캡슐화를 통해 에이전트 전용 루트 시드 `S_0`를 1:1 격리 생성합니다.
+### 2.2 Claim-on-First-Use (TOFU) — `POST /v1/claim`
+- The first call to `POST /v1/claim` atomically consumes (invalidates) `K_init` and runs **ML-KEM-768** (FIPS 203) encapsulation/decapsulation to derive an isolated 32-byte agent root seed `S_0`:
+  ```text
+  S_0 = BLAKE3-derive_key("ufq-id v0.1.0 root_seed", ml_kem_shared_secret || K_init)
+  ```
+- Any subsequent claim attempt with the same `K_init` MUST fail with **`409 Conflict`** (RFC 9457).
 
-### 2.3 하이브리드 래칫 상태 전이 (`BLAKE3-KDF`)
-- `BLAKE3-KDF` + 타임 버킷(`T_b`) + 단조 증가 카운터(`n`)를 결합한 하이브리드 래칫으로 다음 식별자 `ID_n` 및 차기 시드 `S_{n+1}`을 도출합니다.
-- 전이 완료 즉시 이전 시드(`S_n`)를 메모리에서 `Zeroize` 소거하여 전방향 비밀성(Forward Secrecy)을 확보합니다.
+### 2.3 Hybrid Ratchet State Transition (`BLAKE3-KDF`)
+Given current 32-byte seed `S_n`, 64-bit big-endian time bucket `T_b = floor(unix_seconds / BUCKET_SECONDS)` (default `BUCKET_SECONDS = 30`), and 64-bit big-endian monotonic counter `n`:
 
-### 2.4 채널 무관 평문 인그레스 (Channel-Agnostic Plaintext Ingress, SPA)
-- URL 쿼리 파라미터, JSON 본문, 폼 데이터, 파일명 등 전송 채널에 종속되지 않는 평문 인그레스 규격(`ufq1_...` 접두사 체계)을 지원합니다.
+```text
+material = S_n || be64(T_b) || be64(n)
+id_raw   = BLAKE3-derive_key("ufq-id v0.1.0 id", material)[0..20]
+ID_n     = "ufq1_" || Base64URL_NoPad(id_raw)   // 32 ASCII chars total
+S_{n+1}  = BLAKE3-derive_key("ufq-id v0.1.0 next_seed", material)[0..32]
+```
 
-### 2.5 표준 에러 규약 (RFC 9457 Problem Details)
-- **`409 Conflict`**: 이미 귀속(Claim) 완료된 초기 키(`K_init`) 재사용 시도.
-- **`401 Unauthorized`**: 만료·소진된 식별자 재전송(Replay) 또는 서명 검증 실패.
-- **`422 Unprocessable Entity` (`/v1/resync`)**: 타임 버킷/카운터 윈도우 이탈 시 재동기화 절차 유도.
+Immediately after deriving `(ID_n, S_{n+1})`, the previous seed `S_n` MUST be zeroized in memory (`ZeroizeOnDrop` / explicit buffer overwrite) to preserve Forward Secrecy.
 
-### 2.6 종단간 암호화 페이로드 분리 (E2EE Payload Separation)
-- 식별자 평문 라우팅 계층과 별도로 민감 페이로드는 `XChaCha20-Poly1305`로 암호화하여 분리 전송합니다.
+### 2.4 Channel-Agnostic Plaintext Ingress (SPA)
+`ufq1_...` identifiers are ASCII URL-safe tokens extractable from:
+1. URL query parameters (e.g., `?ufq_id=ufq1_...`)
+2. JSON request bodies (e.g., `{"ufq_id": "ufq1_..."}`)
+3. `application/x-www-form-urlencoded` form fields
+4. Filenames (e.g., `ufq1_..._report.pdf`)
 
-## 3. 암호 코어 SDK 아키텍처 (Rust & Multi-Language Bindings)
+Gateways MUST forward the original payload unmodified to downstream handlers.
 
-### 3.1 Rust 코어 크레이트 (`ufq-id-core`, `v0.1.0`)
-- `keys.rs`: `ZeroizeOnDrop` 메모리 보호, `ML-KEM-768` 키 캡슐화, `XChaCha20-Poly1305` 페이로드 암호화.
-- `ratchet.rs`: `BLAKE3-KDF` + 타임 버킷(`T_b`) + 단조 카운터(`n`) 하이브리드 래칫 엔진.
-- `crypto_sig.rs`: `Ed25519` / `ECDSA` 서명 생성 및 검증.
-- `policy_guard.rs`: OpenID AuthZEN 1.0 호환 호출 단위 정책 가드.
-- `error.rs`: RFC 9457 표준 에러 응답 매핑.
-- `ffi.rs`: C ABI, PyO3(Python), NAPI-RS(Node.js/TypeScript) 다국어 바인딩 인터페이스.
+### 2.5 Standard Error Semantics (RFC 9457 Problem Details)
+All protocol errors MUST return `Content-Type: application/problem+json` without leaking seeds, keys, or raw tokens:
+- **`409 Conflict`**: Duplicate `K_init` claim attempt or concurrent CAS conflict on initial claim.
+- **`401 Unauthorized`**: Replayed/consumed `ID_n`, unknown session, or invalid signature.
+- **`422 Unprocessable Entity`**: Time bucket outside sliding window (`|T_b - server_T_b| > 1`) or counter drift beyond `MAX_COUNTER_DRIFT` — response includes `resync_url: "/v1/resync"`.
 
-### 3.2 TypeScript 참조 모듈 (`@ufq-id/core`)
-- `DynamicIdEngine` (`claimFirstUse`, `nextId`, `destroy`) 및 시드 메모리 즉시 파기 인터페이스.
+### 2.6 E2EE Payload Separation
+Sensitive application payloads are encrypted independently with **XChaCha20-Poly1305** (24-byte random nonce, AAD bound to `ID_n`) so plaintext routing via `ufq1_...` remains decoupled from confidential data.
 
-## 4. 향후 로드맵 (GitHub 배포 및 Phase 2 연동)
+## 3. Phase 2 Verification Gateway & Redis Cluster Lua CAS
 
-1. **네이밍 일원화 및 공개 저장소 패키징**: `ufq-id-core`, `ufq1_` 접두사 체계로 통일하고 `README.md`, `SPEC.md`, `LICENSE` (Apache-2.0), `SECURITY.md`, `.gitignore` 구성.
-2. **크로스 언어 결정론적 JSON 테스트 벡터**: Rust 코어 ↔ TypeScript/Python 바인딩 간 동일 입력 대비 동일 `ID_n` / `S_{n+1}` 출력 검증 및 `401`/`409`/`422` 엣지 케이스 테스트 스위트 구축.
-3. **Phase 2 검증 게이트웨이 연동**: Edge + Redis Lua CAS(Compare-And-Swap) 원자적 검증 게이트웨이 연동.
+- **Single-Slot Cluster Hashtagging**: All session keys share `{session_id}` so Redis Cluster routes every CAS operation to a single hash slot:
+  - `ufq:{<session_id>}:state` (Hash: `seed_hex`, `counter`, `last_tb`, `status`)
+  - `ufq:{<session_id>}:consumed` (Set of consumed `ID_n` tokens)
+  - `ufq:{<k_init_hash>}:claim` (Atomic TOFU lock key)
+- **Atomic `EVALSHA` Execution**: State lookup, replay check, sliding window (`T_b ± 1`, monotonic counter) verification, seed advancement, and consumed-ID recording execute inside a single atomic Redis Lua script.
+- **Next-Step Hint Header**: On successful verification, the gateway returns `X-UFQ-Next-Hint: tb=<next_tb>;n=<next_counter>`.

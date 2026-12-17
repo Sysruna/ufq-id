@@ -1,0 +1,15 @@
+{
+  "name": "@ufq-id/core",
+  "version": "0.1.0",
+  "description": "UFQ-ID TypeScript reference SDK (DynamicIdEngine & BLAKE3-KDF hybrid ratchet)",
+  "type": "module",
+  "main": "src/index.mjs",
+  "types": "src/index.d.ts",
+  "license": "Apache-2.0",
+  "scripts": {
+    "test": "node --test test/core.test.mjs"
+  },
+  "dependencies": {
+    "@noble/hashes": "^1.5.0"
+  }
+}

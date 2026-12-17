@@ -1,0 +1,27 @@
+[package]
+name = "ufq-id-core"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "UFQ-ID (Ultra-Fast Quantum-Resistant Identifier) cryptographic core SDK"
+repository = "https://github.com/wgd85/ufq-id"
+
+[lib]
+name = "ufq_id_core"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+base64 = "0.22"
+blake3 = "1.5"
+chacha20poly1305 = { version = "0.10", features = ["std"] }
+ed25519-dalek = { version = "2.1", features = ["rand_core"] }
+ml-kem = "0.2"
+p256 = { version = "0.13", features = ["ecdsa"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+zeroize = { version = "1.8", features = ["derive"] }
+
+[dev-dependencies]
+hex = "0.4"

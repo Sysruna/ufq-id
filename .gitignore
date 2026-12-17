@@ -1,16 +1,20 @@
 # Rust
 /target/
+**/target/
 Cargo.lock
 
 # Node / TypeScript
 node_modules/
+**/node_modules/
 dist/
 build/
 *.tsbuildinfo
 
 # Python
 __pycache__/
+**/__pycache__/
 *.py[cod]
+.pytest_cache/
 .venv/
 venv/
 

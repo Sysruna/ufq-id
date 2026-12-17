@@ -4,10 +4,8 @@
 
 | Version | Supported |
 |---|---|
-| `0.1.0-draft` | Active specification & security review |
+| `0.1.x` | Active development & security review |
 
 ## Reporting a Vulnerability
 
-Please **do not** open a public GitHub issue for cryptographic vulnerabilities, memory zeroization flaws, replay/TOFU bypasses, or side-channel findings.
-
-Use GitHub Private Vulnerability Reporting (Security Advisories) on `wgd85/ufq-id` or contact the maintainer privately with reproduction steps and impact details.
+Do **not** open a public GitHub issue for cryptographic flaws, memory zeroization bugs, TOFU/replay bypasses, or Redis CAS race conditions. Use GitHub Private Vulnerability Reporting on `wgd85/ufq-id`.

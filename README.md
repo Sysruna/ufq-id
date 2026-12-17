@@ -1,43 +1,79 @@
 # UFQ-ID (`ufq-id-core`)
 
+[![CI](https://github.com/wgd85/ufq-id/actions/workflows/ci.yml/badge.svg)](https://github.com/wgd85/ufq-id/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Spec](https://img.shields.io/badge/Spec-v0.1.0--draft-purple.svg)](SPEC.md)
 
-**UFQ-ID (Ultra-Fast Quantum-Resistant Identifier / 초고속 양자 내성 식별자)** 프로토콜 및 암호 코어 SDK 공식 저장소입니다.
+**UFQ-ID (Ultra-Fast Quantum-Resistant Identifier)** is an open-source protocol, Rust cryptographic core SDK (`ufq-id-core`), multi-language bindings (`@ufq-id/core` TypeScript, `ufq_id` Python, C ABI), and Phase 2 Edge Ingress + Redis Lua CAS verification gateway.
 
-다중 AI 에이전트 환경에서 세션 식별자 탈취·재전송(Replay) 공격을 원천 차단하고, 양자 내성 키 교환(**ML-KEM-768**)과 초고속 상태 전이(**BLAKE3-KDF 하이브리드 래칫**)를 지원하는 1회성 동적 식별자 프로토콜입니다.
+Designed for multi-agent AI systems and high-throughput distributed services, UFQ-ID eliminates session identifier hijacking and replay attacks by combining **ML-KEM-768** post-quantum TOFU onboarding with a sub-microsecond **BLAKE3-KDF** hybrid ratchet (`ufq1_...`).
 
-## 핵심 특징 (Key Features)
+## Key Capabilities
 
-- **Claim-on-First-Use (TOFU)**: `POST /v1/claim` 호출 시 1회용 초기 등록 키(`K_init`)를 즉시 소진(폐기)하고, `ML-KEM-768` 기반 에이전트 전용 루트 시드 `S_0`를 1:1 격리 생성합니다.
-- **하이브리드 래칫 상태 전이**: `BLAKE3-KDF` + 타임 버킷(`T_b`) + 단조 증가 카운터(`n`) 기반으로 다음 식별자 `ID_n` 및 차기 시드 `S_{n+1}`을 도출하며, 전이 완료 즉시 이전 시드(`S_n`)를 메모리에서 `Zeroize` 소거하여 전방향 비밀성(Forward Secrecy)을 확보합니다.
-- **채널 무관 평문 인그레스 (SPA)**: URL 쿼리, JSON 본문, 폼 데이터, 파일명 등 전송 채널에 종속되지 않는 평문 인그레스(`ufq1_...`)를 지원합니다.
-- **표준 에러 규약 (RFC 9457)**: 중복 귀속(`409 Conflict`), 재전송/서명 실패(`401 Unauthorized`), 윈도우 이탈 재동기화(`422 Unprocessable Entity` → `/v1/resync`) 규약을 준수합니다.
-- **E2EE 페이로드 분리**: 평문 라우팅 계층과 별도로 민감 데이터 페이로드는 `XChaCha20-Poly1305`로 암호화하여 분리 전송합니다.
+- **Post-Quantum Claim-on-First-Use (TOFU)**: `POST /v1/claim` atomically consumes the one-time registration key (`K_init`) and isolates an agent-specific root seed (`S_0`) via **ML-KEM-768** (FIPS 203). Reusing `K_init` returns `409 Conflict` (RFC 9457).
+- **Hybrid Ratchet & Forward Secrecy**: Derives each one-time identifier (`ufq1_...`) and next seed (`S_{n+1}`) from `BLAKE3-KDF(S_n || be64(T_b) || be64(n))`, immediately zeroizing `S_n` in memory (`ZeroizeOnDrop`).
+- **Channel-Agnostic Plaintext Ingress (SPA)**: Extracts `ufq1_...` from URL query parameters, JSON bodies, form-urlencoded payloads, or filenames without mutating upstream payloads.
+- **E2EE Payload Separation**: Encrypts sensitive payloads independently with **XChaCha20-Poly1305** bound to `ID_n` as AAD.
+- **Decoupled Policy Guard**: Clean OpenID AuthZEN 1.0 compatible authorization hook (`PolicyGuard`) separated from cryptographic identifier verification.
+- **Phase 2 Redis Cluster Lua CAS Gateway**: Single-slot hashtag routing (`ufq:{<session_id>}:*`) with atomic `EVALSHA` Lua scripts for TOFU claim, sliding-window (`T_b ± 1`) CAS ratchet transitions, replay protection, `X-UFQ-Next-Hint` headers, and RFC 9457 (`401` / `409` / `422 /v1/resync`).
 
-## 코어 모듈 구조 (Rust & Multi-Language FFI)
+## Repository Layout
 
-| 모듈 | 역할 |
-|---|---|
-| `keys.rs` | `ZeroizeOnDrop` 메모리 보호, `ML-KEM-768` 키 캡슐화, `XChaCha20-Poly1305` 페이로드 암호화 |
-| `ratchet.rs` | `BLAKE3-KDF` + 타임 버킷(`T_b`) + 단조 카운터(`n`) 하이브리드 래칫 엔진 |
-| `crypto_sig.rs` | `Ed25519` / `ECDSA` 서명 생성 및 검증 |
-| `policy_guard.rs` | OpenID AuthZEN 1.0 호환 호출 단위 정책 가드 |
-| `error.rs` | RFC 9457 Problem Details 표준 에러 매핑 |
-| `ffi.rs` | C ABI / PyO3(Python) / NAPI-RS(Node.js·TypeScript) 다국어 바인딩 인터페이스 |
+```text
+ufq-id/
+├── crates/ufq-id-core/          # Rust cryptographic core SDK (ML-KEM-768, BLAKE3 ratchet, XChaCha20-Poly1305, Ed25519/ECDSA, AuthZEN, FFI)
+├── bindings/
+│   ├── typescript/              # @ufq-id/core TypeScript reference SDK (DynamicIdEngine)
+│   └── python/                  # ufq_id Python reference binding + pytest suite
+├── gateway/                     # Phase 2 Edge Ingress & Redis Cluster Lua CAS verification gateway
+│   ├── lua/                     # Atomic EVALSHA scripts: claim_tofu.lua, ratchet_cas.lua, resync_cas.lua
+│   ├── src/                     # SPA ingress extractor, RFC 9457 errors, AuthZEN policy hook, Redis store, HTTP server
+│   └── test/                    # Unit, race-condition (409/401/422), resync, and Redis Lua CAS tests
+├── test-vectors/                # Cross-language deterministic JSON test vectors & schema
+└── docs/                        # Gap analysis, SDK spec, API integration guide, security checklist, roadmap
+```
 
-TypeScript 참조 모듈(`@ufq-id/core`)은 `DynamicIdEngine` (`claimFirstUse()`, `nextId()`, `destroy()`) 및 시드 메모리 즉시 파기 인터페이스를 제공합니다.
+## Quickstart & Running Tests
 
-## 문서 인덱스 (Documentation)
+### 1. Rust Crypto Core (`crates/ufq-id-core`)
+```bash
+cd crates/ufq-id-core
+cargo test
+```
 
-- [SPEC.md](SPEC.md) — UFQ-ID 프로토콜 및 암호 코어 SDK 설계 명세서 (`v0.1.0-draft`)
-- [docs/SDK_SPEC.md](docs/SDK_SPEC.md) — Phase 1 SDK 사양서 (`ufq-id-core` v0.1.0)
-- [docs/API_INTEGRATION_GUIDE.md](docs/API_INTEGRATION_GUIDE.md) — API 연동 가이드 (`/v1/claim`, `ufq1_...`, `/v1/resync`, RFC 9457)
-- [docs/SECURITY_CHECKLIST.md](docs/SECURITY_CHECKLIST.md) — Phase 1 보안 검증 체크리스트
-- [docs/TEST_VECTORS_SPEC.md](docs/TEST_VECTORS_SPEC.md) — 크로스 언어 테스트 벡터 사양
-- [docs/ROADMAP_CHECKLIST.md](docs/ROADMAP_CHECKLIST.md) — 개발 현황 및 배포 체크리스트
-- [test-vectors/v0.1.0-draft.schema.json](test-vectors/v0.1.0-draft.schema.json) — 결정론적 테스트 벡터 JSON 스키마
+### 2. TypeScript Reference SDK (`bindings/typescript`)
+```bash
+cd bindings/typescript
+npm install
+npm test
+```
 
-## 라이선스 (License)
+### 3. Python Reference Binding (`bindings/python`)
+```bash
+cd bindings/python
+pip install blake3 pytest
+pytest -v
+```
+
+### 4. Phase 2 Edge Gateway & Redis Lua CAS (`gateway`)
+```bash
+cd gateway
+npm install
+npm test
+# Optional: run against a live Redis instance
+REDIS_URL=redis://127.0.0.1:6379 npm test
+```
+
+## Documentation
+
+- [SPEC.md](SPEC.md) — UFQ-ID Protocol & Wire Specification (`v0.1.0-draft`)
+- [docs/GAP_ANALYSIS.md](docs/GAP_ANALYSIS.md) — Specification cross-check, explicit assumptions, and remaining risks
+- [docs/SDK_SPEC.md](docs/SDK_SPEC.md) — Phase 1 SDK & FFI Specification
+- [docs/API_INTEGRATION_GUIDE.md](docs/API_INTEGRATION_GUIDE.md) — Edge Ingress, `/v1/claim`, `/v1/resync`, `X-UFQ-Next-Hint`, RFC 9457
+- [docs/SECURITY_CHECKLIST.md](docs/SECURITY_CHECKLIST.md) — Phase 1 & Phase 2 Security Verification Checklist
+- [docs/TEST_VECTORS_SPEC.md](docs/TEST_VECTORS_SPEC.md) — Cross-language deterministic test vectors specification
+- [docs/ROADMAP_CHECKLIST.md](docs/ROADMAP_CHECKLIST.md) — Development status & release roadmap
+
+## License
 
 Licensed under the [Apache License, Version 2.0](LICENSE).

@@ -1,18 +1,15 @@
-# Phase 1 SDK 사양서 (SDK Specification) — `ufq-id-core` v0.1.0
+# Phase 1 SDK Specification — `ufq-id-core` v0.1.0
 
-## 1. 개요 및 아키텍처
+## 1. Architecture
+`ufq-id-core` provides post-quantum key encapsulation (`ML-KEM-768`), forward-secret hybrid ratcheting (`BLAKE3-KDF` + time bucket + monotonic counter), AEAD payload encryption (`XChaCha20-Poly1305`), signatures (`Ed25519` / `ECDSA P-256`), OpenID AuthZEN 1.0 policy hooks, and RFC 9457 error mapping.
 
-UFQ-ID 암호 코어 SDK는 양자 내성(`ML-KEM-768`) 및 하이브리드 래칫(`BLAKE3-KDF` + 타임 버킷 + 단조 카운터) 기반의 고속 동적 식별자 생성 및 검증을 제공합니다.
+## 2. Rust Core Modules (`crates/ufq-id-core/src/`)
+- `keys.rs`: `SecretSeed` (`ZeroizeOnDrop`), `MlKem768Keypair` (`encapsulate` / `decapsulate`), `derive_root_seed`, `encrypt_payload` / `decrypt_payload` (`XChaCha20-Poly1305`).
+- `ratchet.rs`: `HybridRatchet` with `advance(time_bucket_tb, counter_n)` returning `(UfqId, next_seed)` while zeroizing previous state.
+- `crypto_sig.rs`: `Ed25519` and `ECDSA P-256` signing and verification helpers.
+- `policy_guard.rs`: `PolicyGuard` trait with `AuthZenRequest` / `AuthZenDecision` models (decoupled from ID validation).
+- `error.rs`: `UfqError` → RFC 9457 `ProblemDetails` (`401`, `409`, `422` with `/v1/resync`).
+- `ffi.rs`: C ABI exports (`ufq_derive_id`, `ufq_zeroize_buffer`) and feature-gated extension points for PyO3 / NAPI-RS.
 
-## 2. 핵심 모듈 및 인터페이스 (Rust & FFI)
-
-- **`keys.rs`**: `ZeroizeOnDrop` 메모리 보호, `ML-KEM-768` 키 캡슐화 및 `XChaCha20-Poly1305` 페이로드 암호화
-- **`ratchet.rs`**: `BLAKE3-KDF` + 타임 버킷(`T_b`) + 단조 카운터(`n`) 하이브리드 래칫 엔진
-- **`crypto_sig.rs`**: `Ed25519` / `ECDSA` 서명 생성 및 검증
-- **`policy_guard.rs`**: OpenID AuthZEN 1.0 호환 정책 가드
-- **`error.rs`**: RFC 9457 표준 에러 응답 매핑
-- **`ffi.rs`**: C ABI, PyO3(Python), NAPI-RS(Node.js/TypeScript) 다국어 바인딩 인터페이스
-
-## 3. TypeScript / Node.js 참조 SDK (`@ufq-id/core`)
-
-- **`DynamicIdEngine`**: `claimFirstUse()`, `nextId()`, `destroy()` 메서드 제공 및 시드 메모리 즉시 파기
+## 3. TypeScript Reference SDK (`@ufq-id/core`)
+- `DynamicIdEngine`: `claimFirstUse(kInit, sharedSecret)`, `nextId(timeBucketTb, counterN)`, `destroy()` (zeroizes internal `Uint8Array` seed).

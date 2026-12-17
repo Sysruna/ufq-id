@@ -7,16 +7,65 @@ on:
     branches: [main]
 
 jobs:
-  validate:
+  rust-core:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Verify required OSS files
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run Rust ufq-id-core unit & cross-language vector tests
+        working-directory: crates/ufq-id-core
+        run: cargo test --verbose
+
+  typescript-sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install & test @ufq-id/core
+        working-directory: bindings/typescript
         run: |
-          for f in README.md SPEC.md LICENSE SECURITY.md CONTRIBUTING.md test-vectors/v0.1.0-draft.schema.json; do
-            test -s "$f" || (echo "Missing or empty: $f" && exit 1)
-          done
-      - name: Validate JSON test-vector schema
-        run: python3 -m json.tool test-vectors/v0.1.0-draft.schema.json > /dev/null
-      - name: Check Apache-2.0 License header
-        run: grep -q "Apache License" LICENSE
+          npm install
+          npm test
+
+  python-binding:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install & test ufq_id Python binding
+        working-directory: bindings/python
+        run: |
+          pip install blake3 pytest
+          PYTHONPATH=. pytest -v
+
+  gateway-redis-cas:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install TypeScript SDK deps
+        working-directory: bindings/typescript
+        run: npm install
+      - name: Run Gateway unit, concurrency/race, and live Redis Lua EVALSHA CAS tests
+        working-directory: gateway
+        env:
+          REDIS_URL: redis://127.0.0.1:6379
+        run: |
+          npm install
+          npm test

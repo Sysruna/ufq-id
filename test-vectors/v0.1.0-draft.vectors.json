@@ -1,0 +1,86 @@
+{
+  "spec_version": "0.1.0-draft",
+  "kdf_contexts": {
+    "root_seed": "ufq-id v0.1.0 root_seed",
+    "id": "ufq-id v0.1.0 id",
+    "next_seed": "ufq-id v0.1.0 next_seed"
+  },
+  "root_seed_vector": {
+    "input_k_init": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+    "input_shared_secret": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+    "expected_root_seed_s0": "066f2bb517b123a6a5707ef9bc6e4666c045d91459bfa67ac9995c540afc31ca"
+  },
+  "vectors": [
+    {
+      "vector_id": "vec_001_initial_step",
+      "input_k_init": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+      "input_shared_secret": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+      "input_seed_s0": "066f2bb517b123a6a5707ef9bc6e4666c045d91459bfa67ac9995c540afc31ca",
+      "time_bucket_tb": 59915600,
+      "counter_n": 0,
+      "expected_id_n": "ufq1_4fSDa1bw8Zr0Cd51WbryRYYaMx4",
+      "expected_next_seed": "3a8141d122bf701d274da59f223eb3752b425c7cc994c79c259c2bb8e46a622e"
+    },
+    {
+      "vector_id": "vec_002_same_bucket_next_counter",
+      "input_k_init": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+      "input_shared_secret": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+      "input_seed_s0": "3a8141d122bf701d274da59f223eb3752b425c7cc994c79c259c2bb8e46a622e",
+      "time_bucket_tb": 59915600,
+      "counter_n": 1,
+      "expected_id_n": "ufq1_D2j19oMz4P-KH1od7lBbVaOdtyQ",
+      "expected_next_seed": "00e30db7e57167eca72ef0ad5cd15986fb14d4bace7bd1bdc2d1dfbdae06a822"
+    },
+    {
+      "vector_id": "vec_003_next_bucket_advance",
+      "input_k_init": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+      "input_shared_secret": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+      "input_seed_s0": "00e30db7e57167eca72ef0ad5cd15986fb14d4bace7bd1bdc2d1dfbdae06a822",
+      "time_bucket_tb": 59915601,
+      "counter_n": 2,
+      "expected_id_n": "ufq1_HOEi3aYKd5T7tBrkeACNcxVbXiY",
+      "expected_next_seed": "791d839d4847486da9893e86b9e182923b5569cf391b82f7ecbcf8bfb21cf11a"
+    },
+    {
+      "vector_id": "vec_004_drift_within_window",
+      "input_k_init": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+      "input_shared_secret": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+      "input_seed_s0": "791d839d4847486da9893e86b9e182923b5569cf391b82f7ecbcf8bfb21cf11a",
+      "time_bucket_tb": 59915602,
+      "counter_n": 3,
+      "expected_id_n": "ufq1_OEtX03cuv6CQo9Ckl8WtKXAq5ks",
+      "expected_next_seed": "d8988372787c4dd1aeae655d23e6b9dceecfb23dc9a6bfa2e947c177b2e59bb4"
+    },
+    {
+      "vector_id": "vec_005_high_counter",
+      "input_k_init": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+      "input_shared_secret": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+      "input_seed_s0": "d8988372787c4dd1aeae655d23e6b9dceecfb23dc9a6bfa2e947c177b2e59bb4",
+      "time_bucket_tb": 59915602,
+      "counter_n": 42,
+      "expected_id_n": "ufq1_19iknahZPjEeNsfGA0UsLLTriBw",
+      "expected_next_seed": "2087583e2641387a1885023ec45d79bb4b36dcb14d5d55ac36bf5aadb7f26650"
+    }
+  ],
+  "error_vectors": [
+    {
+      "case_id": "409_conflict_reclaim",
+      "expected_http_status": 409,
+      "rfc9457_type": "https://ufq-id.dev/problems/k-init-already-claimed",
+      "description": "Re-using an already consumed one-time registration key K_init on POST /v1/claim"
+    },
+    {
+      "case_id": "401_unauthorized_replay",
+      "expected_http_status": 401,
+      "rfc9457_type": "https://ufq-id.dev/problems/replay-or-invalid-signature",
+      "description": "Replaying a consumed ufq1_ identifier or presenting an invalid signature/seed state"
+    },
+    {
+      "case_id": "422_resync_window",
+      "expected_http_status": 422,
+      "rfc9457_type": "https://ufq-id.dev/problems/window-out-of-sync",
+      "resync_path": "/v1/resync",
+      "description": "Time bucket |T_b - server_T_b| > 1 or counter outside allowed drift window"
+    }
+  ]
+}
