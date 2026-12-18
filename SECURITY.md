@@ -8,4 +8,4 @@
 
 ## Reporting a Vulnerability
 
-Do **not** open a public GitHub issue for cryptographic flaws, memory zeroization bugs, TOFU/replay bypasses, or Redis CAS race conditions. Use GitHub Private Vulnerability Reporting on `wgd85/ufq-id`.
+Do **not** open a public GitHub issue for cryptographic flaws, memory zeroization bugs, TOFU/replay bypasses, or Redis CAS race conditions. Use GitHub Private Vulnerability Reporting on `Sysruna/ufq-id`.

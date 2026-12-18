@@ -1,6 +1,6 @@
 # UFQ-ID (`ufq-id-core`)
 
-[![CI](https://github.com/wgd85/ufq-id/actions/workflows/ci.yml/badge.svg)](https://github.com/wgd85/ufq-id/actions/workflows/ci.yml)
+[![CI](https://github.com/Sysruna/ufq-id/actions/workflows/ci.yml/badge.svg)](https://github.com/Sysruna/ufq-id/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Spec](https://img.shields.io/badge/Spec-v0.1.0--draft-purple.svg)](SPEC.md)
 

@@ -35,6 +35,10 @@ local new_counter = tonumber(ARGV[3])
 if new_counter <= last_counter then
   return {401, 'NON_MONOTONIC_RESYNC_COUNTER'}
 end
+local MAX_RESYNC_COUNTER_JUMP = 1024
+if (new_counter - last_counter) > MAX_RESYNC_COUNTER_JUMP then
+  return {422, 'RESYNC_COUNTER_JUMP_TOO_LARGE'}
+end
 
 redis.call('HSET', KEYS[1], 'last_tb', tostring(new_tb), 'counter', tostring(new_counter - 1))
 redis.call('SADD', KEYS[2], ARGV[4])

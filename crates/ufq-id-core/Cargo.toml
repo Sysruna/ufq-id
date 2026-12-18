@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 description = "UFQ-ID (Ultra-Fast Quantum-Resistant Identifier) cryptographic core SDK"
-repository = "https://github.com/wgd85/ufq-id"
+repository = "https://github.com/Sysruna/ufq-id"
 
 [lib]
 name = "ufq_id_core"
