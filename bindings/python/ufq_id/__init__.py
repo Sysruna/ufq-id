@@ -269,3 +269,25 @@ class PersistentUfqStore:
                 "new_counter": new_counter,
                 "proof": proof,
             }
+
+
+from .client import UfqClient, UfqResponse, mask_secrets  # noqa: E402
+
+__all__ = [
+    "CTX_ROOT_SEED",
+    "CTX_ID",
+    "CTX_NEXT_SEED",
+    "CTX_RESYNC",
+    "ID_PREFIX",
+    "DEFAULT_BUCKET_SECONDS",
+    "DEFAULT_MAX_COUNTER_DRIFT",
+    "derive_root_seed",
+    "derive_step",
+    "derive_resync_proof",
+    "DynamicIdEngine",
+    "PendingStep",
+    "PersistentUfqStore",
+    "UfqClient",
+    "UfqResponse",
+    "mask_secrets",
+]

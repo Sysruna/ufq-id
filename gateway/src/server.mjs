@@ -2,6 +2,7 @@ import http from 'node:http';
 import { extractUfqId, extractSessionId } from './ingress.mjs';
 import { buildProblem } from './rfc9457.mjs';
 import { AllowListPolicyGuard } from './policy.mjs';
+import { V3DualEngineStore } from './v3-engine.mjs';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -55,7 +56,7 @@ function renderBrowserPage({ title, status = 200, message = '', nextHint = '', s
 </html>`;
 }
 
-export function createGatewayServer({ store, policyGuard = new AllowListPolicyGuard(), nowTb = () => Math.floor(Date.now() / 30000) }) {
+export function createGatewayServer({ store, v3Store = new V3DualEngineStore(), policyGuard = new AllowListPolicyGuard(), nowTb = () => Math.floor(Date.now() / 30000) }) {
   return http.createServer(async (req, res) => {
     const url = req.url || '/';
     const chunks = [];
@@ -140,6 +141,14 @@ export function createGatewayServer({ store, policyGuard = new AllowListPolicyGu
           action: 'verify:ingress',
           resourceId: '/browser/verify',
         });
+        const browserRotationHeaders = {
+          'X-UFQ-Rotated': '1',
+          'X-UFQ-Counter': String(out.consumedCounter ?? ''),
+          'X-UFQ-Next-Hint': out.nextHint,
+        };
+        if (out.idempotentReplay) {
+          browserRotationHeaders['X-UFQ-Idempotent-Replay'] = '1';
+        }
         if (!decision.decision) {
           return sendHtml(
             403,
@@ -147,8 +156,10 @@ export function createGatewayServer({ store, policyGuard = new AllowListPolicyGu
               title: 'Policy Denied',
               status: 403,
               message: 'POLICY_DENIED',
+              nextHint: out.nextHint,
               sessionId,
-            })
+            }),
+            browserRotationHeaders
           );
         }
         return sendHtml(
@@ -160,7 +171,7 @@ export function createGatewayServer({ store, policyGuard = new AllowListPolicyGu
             nextHint: out.nextHint,
             sessionId,
           }),
-          { 'X-UFQ-Next-Hint': out.nextHint }
+          browserRotationHeaders
         );
       }
 
@@ -250,26 +261,105 @@ export function createGatewayServer({ store, policyGuard = new AllowListPolicyGu
           contentType: req.headers['content-type'] || '',
           rawBody,
         });
+        const idempotencyKey = String(req.headers['x-ufq-idempotency-key'] || '').trim();
         const out = await store.verifyAndAdvance({
           sessionId,
           candidateId: extracted.id,
           serverTb: nowTb(),
+          idempotencyKey,
         });
         if (out.status !== 200) return sendJson(out.status, buildProblem(out.status, out.code, '/v1/verify'));
 
+        const rotationHeaders = {
+          'X-UFQ-Rotated': '1',
+          'X-UFQ-Counter': String(out.consumedCounter ?? 0),
+          'X-UFQ-Next-Hint': out.nextHint,
+          ...(out.idempotentReplay ? { 'X-UFQ-Idempotent-Replay': '1' } : {}),
+        };
+
         // Decoupled AuthZEN policy evaluation after cryptographic ID verification
+        // CRITICAL: Even on 403 policy denial, include rotationHeaders so clients never desync!
         const decision = await policyGuard.evaluate({
           subjectId: sessionId,
           action: String(req.headers['x-ufq-action'] || 'verify:ingress'),
           resourceId: '/v1/verify',
         });
-        if (!decision.decision) return sendJson(403, buildProblem(403, 'POLICY_DENIED', '/v1/verify'));
+        if (!decision.decision) {
+          return sendJson(403, buildProblem(403, 'POLICY_DENIED', '/v1/verify'), rotationHeaders);
+        }
 
         return sendJson(
           200,
           { ok: true, channel: extracted.channel, payload_preserved: rawBody },
-          { 'X-UFQ-Next-Hint': out.nextHint }
+          rotationHeaders
         );
+      }
+
+      if (url.startsWith('/v3/verify')) {
+        const engine = String(req.headers['x-ufq-engine'] || '').trim();
+        const alg = req.headers['x-ufq-alg'] ? String(req.headers['x-ufq-alg']).trim() : null;
+        const agentId = String(req.headers['x-ufq-agent'] || '').trim();
+        const ts = Number(req.headers['x-ufq-ts']);
+        const jti = req.headers['x-ufq-jti'] ? String(req.headers['x-ufq-jti']).trim() : null;
+        const n = req.headers['x-ufq-counter'] !== undefined ? Number(req.headers['x-ufq-counter']) : null;
+        const idemKey = String(req.headers['x-ufq-idempotency-key'] || '').trim();
+        const proof = String(req.headers['x-ufq-proof'] || '').trim();
+        const trapTag = req.headers['x-ufq-trap-tag'] ? String(req.headers['x-ufq-trap-tag']).trim() : null;
+        const action = String(req.headers['x-ufq-action'] || (req.method === 'GET' ? 'read:default' : 'write:default'));
+
+        const out = v3Store.verifyRequest({
+          engine,
+          alg,
+          agentId,
+          ts,
+          jti,
+          n,
+          idemKey,
+          proof,
+          trapTag,
+          method: req.method,
+          pathQuery: url,
+          rawBody,
+          action,
+        });
+
+        const extraHeaders = {};
+        if (out.rotated) {
+          extraHeaders['X-UFQ-Rotated'] = '1';
+          extraHeaders['X-UFQ-Counter'] = String(out.consumedCounter ?? 0);
+          extraHeaders['X-UFQ-Next-Hint'] = out.nextHint || '';
+        }
+        if (out.idempotentReplay) {
+          extraHeaders['X-UFQ-Idempotent-Replay'] = '1';
+        }
+        if (out.status >= 400) {
+          return sendJson(out.status, buildProblem(out.status, out.code, '/v3/verify', out.detail), extraHeaders);
+        }
+        return sendJson(200, out, extraHeaders);
+      }
+
+      if (req.method === 'POST' && url.startsWith('/v3/enroll-key')) {
+        const body = JSON.parse(rawBody || '{}');
+        const out = v3Store.enrollKey({
+          agentId: body.agent_id,
+          newTier: body.new_tier,
+          pinnedAlg: body.pinned_alg,
+          publicKeyPem: body.public_key_pem,
+        });
+        if (out.status >= 400) return sendJson(out.status, buildProblem(out.status, out.code, '/v3/enroll-key', out.detail));
+        return sendJson(200, out);
+      }
+
+      if (req.method === 'POST' && url.startsWith('/v3/renew')) {
+        const body = JSON.parse(rawBody || '{}');
+        const out = v3Store.renewTier2Session({
+          agentId: body.agent_id,
+          counter: Number(body.counter),
+          nonce: body.nonce,
+          signature: body.signature,
+        });
+        if (out.status >= 400) return sendJson(out.status, buildProblem(out.status, out.code, '/v3/renew', out.detail));
+        return sendJson(200, out);
       }
 
       return sendJson(404, buildProblem(404, 'NOT_FOUND', url));

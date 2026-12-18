@@ -1,7 +1,10 @@
 [project]
 name = "ufq-id"
-version = "0.1.0"
-description = "UFQ-ID Python reference binding (BLAKE3-KDF hybrid ratchet)"
+version = "0.2.0"
+description = "UFQ-ID Python reference binding and official resilient client/CLI (BLAKE3-KDF hybrid ratchet)"
 license = { text = "Apache-2.0" }
 requires-python = ">=3.9"
 dependencies = ["blake3>=0.4.1"]
+
+[project.scripts]
+ufq-fetch = "ufq_id.client:main"

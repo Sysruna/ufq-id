@@ -59,7 +59,7 @@ async function runGatewaySuite(store, label) {
     assert.equal(claimResults.filter((r) => r.status === 200).length, 1, `${label}: exactly 1 claim must succeed`);
     assert.equal(claimResults.filter((r) => r.status === 409).length, 4, `${label}: 4 duplicate claims must return 409`);
 
-    // 2. Concurrent Ratchet Replay Race: 5 parallel requests with ID_0 -> exactly ONE 200, FOUR 401
+    // 2. Concurrent Ratchet Replay Race: 5 parallel requests with ID_0 -> exactly ONE 200, FOUR 401 (replayed)
     const id0 = vf.vectors[0].expected_id_n;
     const rawJson = JSON.stringify({ ufq_id: id0, data: 'untouched' });
     const verifyReqs = Array.from({ length: 5 }, () =>
@@ -67,18 +67,27 @@ async function runGatewaySuite(store, label) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-UFQ-Session': sessionId },
         body: rawJson,
-      }).then(async (r) => ({ status: r.status, hint: r.headers.get('x-ufq-next-hint'), body: await r.json() }))
+      }).then(async (r) => ({
+        status: r.status,
+        rotated: r.headers.get('x-ufq-rotated'),
+        counter: r.headers.get('x-ufq-counter'),
+        hint: r.headers.get('x-ufq-next-hint'),
+        body: await r.json(),
+      }))
     );
     const verifyResults = await Promise.all(verifyReqs);
     const winner = verifyResults.find((r) => r.status === 200);
     assert.ok(winner, `${label}: one verify must succeed`);
     assert.equal(verifyResults.filter((r) => r.status === 200).length, 1);
-    assert.equal(verifyResults.filter((r) => r.status === 401).length, 4);
+    const losers = verifyResults.filter((r) => r.status === 401);
+    assert.equal(losers.length, 4);
+    assert.ok(losers.every((l) => l.body.code === 'replayed'), `${label}: replay 401 must have code=replayed`);
+    assert.equal(winner.rotated, '1');
+    assert.equal(winner.counter, '0');
     assert.equal(winner.hint, 'tb=59915600;n=1');
     assert.equal(winner.body.payload_preserved, rawJson);
 
     // 3. Sliding Window Out-of-Sync (422 /v1/resync)
-    // Advance server time bucket by +4 so ID_1 (computed at tb=59915600) is out of T_b ± 1
     fixedTb = 59915604;
     const id1OldTb = vf.vectors[1].expected_id_n;
     const r422 = await fetch(`${base}/v1/verify?ufq_id=${id1OldTb}`, {
@@ -101,27 +110,61 @@ async function runGatewaySuite(store, label) {
     assert.equal(rResync.headers.get('x-ufq-next-hint'), `tb=${fixedTb};n=10`);
 
     // 5. Verify next ID after resync succeeds cleanly
-    const { id: idAfterResync } = deriveStep(s1, fixedTb, 10);
+    const step10 = deriveStep(s1, fixedTb, 10);
     const rOk = await fetch(`${base}/v1/verify`, {
       method: 'POST',
-      headers: { 'X-UFQ-Session': sessionId, 'X-UFQ-Filename': `${idAfterResync}_doc.bin` },
+      headers: {
+        'X-UFQ-Session': sessionId,
+        'X-UFQ-Filename': `${step10.id}_doc.bin`,
+        'X-UFQ-Idempotency-Key': 'idem-step-10',
+      },
     });
     assert.equal(rOk.status, 200);
+    assert.equal(rOk.headers.get('x-ufq-rotated'), '1');
+    assert.equal(rOk.headers.get('x-ufq-counter'), '10');
     assert.equal(rOk.headers.get('x-ufq-next-hint'), `tb=${fixedTb};n=11`);
 
-    // 6. AuthZEN Policy Guard denial returns 403 without leaking secrets
-    const { id: idNext } = deriveStep(deriveStep(s1, fixedTb, 10).nextSeed, fixedTb, 11);
-    const r403 = await fetch(`${base}/v1/verify?ufq_id=${idNext}`, {
+    // 5b. Response-loss idempotent retry with same X-UFQ-Idempotency-Key -> 200 without k_init reissue
+    const rIdemRetry = await fetch(`${base}/v1/verify`, {
+      method: 'POST',
+      headers: {
+        'X-UFQ-Session': sessionId,
+        'X-UFQ-Filename': `${step10.id}_doc.bin`,
+        'X-UFQ-Idempotency-Key': 'idem-step-10',
+      },
+    });
+    assert.equal(rIdemRetry.status, 200);
+    assert.equal(rIdemRetry.headers.get('x-ufq-rotated'), '1');
+    assert.equal(rIdemRetry.headers.get('x-ufq-counter'), '10');
+    assert.equal(rIdemRetry.headers.get('x-ufq-next-hint'), `tb=${fixedTb};n=11`);
+    assert.equal(rIdemRetry.headers.get('x-ufq-idempotent-replay'), '1');
+
+    // 6. AuthZEN Policy Guard denial returns 403 WITH X-UFQ-Rotated headers, and next request (n=12) stays 200
+    const step11 = deriveStep(step10.nextSeed, fixedTb, 11);
+    const r403 = await fetch(`${base}/v1/verify?ufq_id=${step11.id}`, {
       method: 'POST',
       headers: { 'X-UFQ-Session': sessionId, 'X-UFQ-Action': 'admin:delete_all' },
     });
     assert.equal(r403.status, 403);
+    assert.equal(r403.headers.get('x-ufq-rotated'), '1');
+    assert.equal(r403.headers.get('x-ufq-counter'), '11');
+    assert.equal(r403.headers.get('x-ufq-next-hint'), `tb=${fixedTb};n=12`);
+
+    const step12 = deriveStep(step11.nextSeed, fixedTb, 12);
+    const rAfter403 = await fetch(`${base}/v1/verify?ufq_id=${step12.id}`, {
+      method: 'POST',
+      headers: { 'X-UFQ-Session': sessionId },
+    });
+    assert.equal(rAfter403.status, 200);
+    assert.equal(rAfter403.headers.get('x-ufq-rotated'), '1');
+    assert.equal(rAfter403.headers.get('x-ufq-counter'), '12');
+    assert.equal(rAfter403.headers.get('x-ufq-next-hint'), `tb=${fixedTb};n=13`);
   } finally {
     server.close();
   }
 }
 
-test('In-Memory Atomic CAS Gateway: TOFU race (409), replay race (401), drift (422), resync, AuthZEN (403)', async () => {
+test('In-Memory Atomic CAS Gateway: TOFU race (409), replay race (401), idempotent recovery, AuthZEN (403->200)', async () => {
   const store = new InMemoryAtomicCasStore();
   await runGatewaySuite(store, 'mem');
 });
@@ -148,7 +191,7 @@ test('Headerless SPA extraction (X-UFQ-ID header + ufq_session query/form)', () 
   assert.equal(extractSessionId({ headers: { 'x-ufq-session': 'sess_h_1' } }), 'sess_h_1');
 });
 
-test('Audit hardening: counter drift (422), resync replay blocked (401), 404 RFC 9457, Browser-Only Agent flow', async () => {
+test('Audit hardening: counter drift (422), fine-grained 401 codes, prev_seed 1-step resync grace, Browser-Only Agent flow', async () => {
   let fixedTb = 59915600;
   const store = new InMemoryAtomicCasStore({ maxCounterDrift: 64 });
   const server = createGatewayServer({ store, nowTb: () => fixedTb });
@@ -175,6 +218,14 @@ test('Audit hardening: counter drift (422), resync replay blocked (401), 404 RFC
     });
     assert.equal(rClaim.status, 200);
 
+    // Invalid signature returns 401 with code=invalid_signature
+    const rBadSig = await fetch(`${base}/v1/verify?ufq_id=ufq1_AAAAAAAAAAAAAAAAAAAAAAAAAAA`, {
+      method: 'POST',
+      headers: { 'X-UFQ-Session': sessionId },
+    });
+    assert.equal(rBadSig.status, 401);
+    assert.equal((await rBadSig.json()).code, 'invalid_signature');
+
     // Browser GET /browser renders HTML form with Cache-Control: no-store
     const rPage = await fetch(`${base}/browser?ufq_session=${sessionId}`);
     assert.equal(rPage.status, 200);
@@ -189,10 +240,21 @@ test('Audit hardening: counter drift (422), resync replay blocked (401), 404 RFC
       body: new URLSearchParams({ ufq_session: sessionId, ufq_id: step0.id, payload: 'hello' }).toString(),
     });
     assert.equal(rVerify.status, 200);
+    assert.equal(rVerify.headers.get('x-ufq-rotated'), '1');
     assert.equal(rVerify.headers.get('x-ufq-next-hint'), `tb=${fixedTb};n=1`);
     const verifyHtml = await rVerify.text();
     assert.match(verifyHtml, /tb=59915600;n=1/);
     assert.ok(!verifyHtml.includes(s0Hex), 'Root seed must never appear in HTML');
+
+    // 1-step prev_seed_hex resync grace: client missed step0 response and proves with s0 (prev seed) to resync to n=1
+    const graceProof = deriveResyncProof(s0, fixedTb, 1);
+    const rGrace = await fetch(`${base}/v1/resync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_id: sessionId, new_tb: fixedTb, new_counter: 1, proof: graceProof }),
+    });
+    assert.equal(rGrace.status, 200);
+    assert.equal(rGrace.headers.get('x-ufq-next-hint'), `tb=${fixedTb};n=1`);
 
     // Counter drift (> 64) inside T_b ± 1 returns 422 COUNTER_DRIFT_OUT_OF_WINDOW and shows Resync form
     const drifted = deriveStep(step0.nextSeed, fixedTb, 70);
@@ -221,7 +283,7 @@ test('Audit hardening: counter drift (422), resync replay blocked (401), 404 RFC
     assert.equal(rResync.status, 200);
     assert.equal(rResync.headers.get('x-ufq-next-hint'), `tb=${fixedTb};n=70`);
 
-    // Replaying the exact same resync proof MUST be rejected with 401
+    // Replaying the exact same resync proof MUST be rejected with 401 (replayed)
     const rResyncReplay = await fetch(`${base}/v1/resync`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -229,10 +291,10 @@ test('Audit hardening: counter drift (422), resync replay blocked (401), 404 RFC
     });
     assert.equal(rResyncReplay.status, 401);
     const pReplay = await rResyncReplay.json();
-    assert.equal(pReplay.code, 'RESYNC_PROOF_REPLAYED');
+    assert.equal(pReplay.code, 'replayed');
     assert.ok(!JSON.stringify(pReplay).includes(proofHex), 'Proof must never leak in error body');
 
-    // Non-monotonic resync counter (lower than current) MUST be rejected with 401
+    // Non-monotonic resync counter (lower than current) MUST be rejected with 401 (replayed)
     const backwardProof = deriveResyncProof(step0.nextSeed, fixedTb, 5);
     const rBack = await fetch(`${base}/v1/resync`, {
       method: 'POST',
@@ -240,7 +302,7 @@ test('Audit hardening: counter drift (422), resync replay blocked (401), 404 RFC
       body: JSON.stringify({ session_id: sessionId, new_tb: fixedTb, new_counter: 5, proof: backwardProof }),
     });
     assert.equal(rBack.status, 401);
-    assert.equal((await rBack.json()).code, 'NON_MONOTONIC_RESYNC_COUNTER');
+    assert.equal((await rBack.json()).code, 'replayed');
   } finally {
     server.close();
   }

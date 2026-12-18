@@ -1,12 +1,12 @@
 {
   "name": "@ufq-id/gateway",
-  "version": "0.1.0",
-  "description": "UFQ-ID Phase 2 Edge Ingress & Redis Cluster Lua CAS Verification Gateway",
+  "version": "0.3.0",
+  "description": "UFQ-ID v0.3 Profile-Pinned Dual-Engine & Redis Cluster Lua CAS Verification Gateway",
   "type": "module",
   "license": "Apache-2.0",
   "scripts": {
     "start": "node src/server.mjs",
-    "test": "node --test test/gateway.test.mjs"
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@noble/hashes": "^1.5.0",
