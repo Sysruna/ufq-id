@@ -1,0 +1,25 @@
+# UFQ-ID (ufq-id-core)
+
+> Ultra-Fast Quantum-Resistant Identifier: Open protocol, Rust cryptographic core (`ufq-id-core`), TypeScript (`@ufq-id/core`), Python (`ufq_id`) & C ABI SDKs, plus a Redis Cluster Lua CAS edge gateway combining ML-KEM-768 post-quantum TOFU onboarding with a BLAKE3-KDF hybrid ratchet.
+
+## Architecture & Cryptographic Primitives
+
+- **Post-Quantum TOFU Onboarding**: `POST /v1/claim` consumes single-use `K_init` atomically (`claim_tofu.lua`) and encapsulates root seed `S_0` via **ML-KEM-768 (FIPS 203)**; reuse returns `409 Conflict` (`RFC 9457`)
+- **Sub-Microsecond Hybrid Ratchet**: Derives single-use identifier `ufq1_...` and next seed `S_{n+1}` via `BLAKE3-KDF(S_n || be64(T_b) || be64(n))` with immediate `ZeroizeOnDrop` memory zeroization
+- **Edge Ingress & E2EE**: Channel-agnostic Plaintext Ingress (SPA) extracts `ufq1_...` from query params, JSON bodies, form payloads, or filenames without payload mutation; **XChaCha20-Poly1305** AEAD binds sensitive payloads to `ID_n` as AAD
+- **Redis Cluster Lua CAS Gateway**: Single-slot hashtag routing (`ufq:{<session_id>}:*`), sliding time window (`T_b +/- 1`), `X-UFQ-Next-Hint` headers, `422 /v1/resync`, and decoupled OpenID **AuthZEN 1.0** `PolicyGuard` hook
+
+## Quickstart & Test Suites
+
+- Rust crypto core (`crates/ufq-id-core`): `cd crates/ufq-id-core && cargo test`
+- TypeScript SDK (`bindings/typescript`): `cd bindings/typescript && npm install && npm test`
+- Python binding (`bindings/python`): `cd bindings/python && pip install blake3 pytest && pytest -v`
+- Edge Gateway & Lua CAS (`gateway`): `cd gateway && npm install && npm test`
+
+## Canonical Docs
+
+- [SPEC.md](https://github.com/Sysruna/ufq-id/blob/main/SPEC.md): UFQ-ID Protocol & Wire Specification (`v0.1.0-draft`)
+- [docs/API_INTEGRATION_GUIDE.md](https://github.com/Sysruna/ufq-id/blob/main/docs/API_INTEGRATION_GUIDE.md): `/v1/claim`, `/v1/resync`, `X-UFQ-Next-Hint`, RFC 9457
+- [docs/SDK_SPEC.md](https://github.com/Sysruna/ufq-id/blob/main/docs/SDK_SPEC.md): Phase 1 SDK & FFI Spec
+- [docs/AUDIT_AND_IMPROVEMENTS.md](https://github.com/Sysruna/ufq-id/blob/main/docs/AUDIT_AND_IMPROVEMENTS.md): Security audit findings & verification
+- [docs/TEST_VECTORS_SPEC.md](https://github.com/Sysruna/ufq-id/blob/main/docs/TEST_VECTORS_SPEC.md): Cross-language deterministic vectors
