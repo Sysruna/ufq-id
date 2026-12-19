@@ -1,0 +1,19 @@
+name: Contracts
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate contracts.lock.json & browser ESM unit tests
+        run: |
+          python3 -c "import json; d=json.load(open('contracts.lock.json')); assert isinstance(d, dict) and d; print('contracts.lock.json OK')"
+          node --test bindings/browser/test.mjs
