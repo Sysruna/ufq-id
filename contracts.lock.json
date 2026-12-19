@@ -35,8 +35,8 @@
       "bytes": 1482,
       "id": "https://schemas.sysruna.com/syncdok/2.0/pulse.schema.json",
       "shared_by": [
-        "wgd85/syncdok",
-        "wgd85/fromfive"
+        "Sysruna/syncdok",
+        "Sysruna/fromfive"
       ]
     },
     "schemas/claim.schema.json": {
@@ -44,8 +44,8 @@
       "bytes": 2358,
       "id": "https://schemas.sysruna.com/syncdok/2.0/claim.schema.json",
       "shared_by": [
-        "wgd85/syncdok",
-        "wgd85/fromfive"
+        "Sysruna/syncdok",
+        "Sysruna/fromfive"
       ]
     }
   }
