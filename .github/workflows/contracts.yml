@@ -1,9 +1,10 @@
-name: Contracts
+name: Shared Contracts (draft · $id · byte digest vs lock · controls)
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,7 +14,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate contracts.lock.json & browser ESM unit tests
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install jsonschema & verify v0.2.2 shared contracts
         run: |
-          python3 -c "import json; d=json.load(open('contracts.lock.json')); assert isinstance(d, dict) and d; print('contracts.lock.json OK')"
-          node --test bindings/browser/test.mjs
+          pip install --quiet jsonschema
+          python3 tools/verify_contracts.py
+      - name: Run browser ESM contract unit tests
+        run: node --test bindings/browser/test.mjs
