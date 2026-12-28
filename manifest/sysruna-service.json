@@ -1,0 +1,21 @@
+{
+  "name": "ufq-id",
+  "service_urn": "urn:x-sysruna:adapter:sysruna/ufq-id@0.2.2",
+  "version": "0.2.2",
+  "contracts_version": "0.2.2",
+  "status": "public",
+  "layer": "identity",
+  "repository": "https://github.com/Sysruna/ufq-id",
+  "homepage": "https://www.sysruna.com/oss/ufq-id",
+  "license": "Apache-2.0",
+  "summary": "Post-quantum ML-KEM-768 TOFU onboarding, BLAKE3 rotating one-time identifiers, /v1/resync MAX_COUNTER_DRIFT, and Redis Lua CAS gateway.",
+  "interfaces": [
+    "http",
+    "library"
+  ],
+  "healthPath": "/health",
+  "authModes": [
+    "ufq-id",
+    "ml-kem-768"
+  ]
+}
