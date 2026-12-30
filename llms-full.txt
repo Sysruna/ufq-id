@@ -1,0 +1,317 @@
+# Sysruna/ufq-id — Full LLM Context Bundle
+
+
+# === FILE: llms.txt ===
+
+# UFQ-ID (ufq-id-core)
+
+> Ultra-Fast Quantum-Resistant Identifier: Open protocol, Rust cryptographic core (`ufq-id-core`), TypeScript (`@ufq-id/core`), Python (`ufq_id`) & C ABI SDKs, plus a Redis Cluster Lua CAS edge gateway combining ML-KEM-768 post-quantum TOFU onboarding with a BLAKE3-KDF hybrid ratchet.
+
+## Architecture & Cryptographic Primitives
+
+- **Post-Quantum TOFU Onboarding**: `POST /v1/claim` consumes single-use `K_init` atomically (`claim_tofu.lua`) and encapsulates root seed `S_0` via **ML-KEM-768 (FIPS 203)**; reuse returns `409 Conflict` (`RFC 9457`)
+- **Sub-Microsecond Hybrid Ratchet**: Derives single-use identifier `ufq1_...` and next seed `S_{n+1}` via `BLAKE3-KDF(S_n || be64(T_b) || be64(n))` with immediate `ZeroizeOnDrop` memory zeroization
+- **Edge Ingress & E2EE**: Channel-agnostic Plaintext Ingress (SPA) extracts `ufq1_...` from query params, JSON bodies, form payloads, or filenames without payload mutation; **XChaCha20-Poly1305** AEAD binds sensitive payloads to `ID_n` as AAD
+- **Redis Cluster Lua CAS Gateway**: Single-slot hashtag routing (`ufq:{<session_id>}:*`), sliding time window (`T_b +/- 1`), `X-UFQ-Next-Hint` headers, `422 /v1/resync`, and decoupled OpenID **AuthZEN 1.0** `PolicyGuard` hook
+
+## Quickstart & Test Suites
+
+- Rust crypto core (`crates/ufq-id-core`): `cd crates/ufq-id-core && cargo test`
+- TypeScript SDK (`bindings/typescript`): `cd bindings/typescript && npm install && npm test`
+- Python binding (`bindings/python`): `cd bindings/python && pip install blake3 pytest && pytest -v`
+- Edge Gateway & Lua CAS (`gateway`): `cd gateway && npm install && npm test`
+
+## Canonical Docs
+
+- [SPEC.md](https://github.com/Sysruna/ufq-id/blob/main/SPEC.md): UFQ-ID Protocol & Wire Specification (`v0.1.0-draft`)
+- [docs/API_INTEGRATION_GUIDE.md](https://github.com/Sysruna/ufq-id/blob/main/docs/API_INTEGRATION_GUIDE.md): `/v1/claim`, `/v1/resync`, `X-UFQ-Next-Hint`, RFC 9457
+- [docs/SDK_SPEC.md](https://github.com/Sysruna/ufq-id/blob/main/docs/SDK_SPEC.md): Phase 1 SDK & FFI Spec
+- [docs/AUDIT_AND_IMPROVEMENTS.md](https://github.com/Sysruna/ufq-id/blob/main/docs/AUDIT_AND_IMPROVEMENTS.md): Security audit findings & verification
+- [docs/TEST_VECTORS_SPEC.md](https://github.com/Sysruna/ufq-id/blob/main/docs/TEST_VECTORS_SPEC.md): Cross-language deterministic vectors
+
+
+# === FILE: AGENTS.md ===
+
+# AGENTS.md — Sysruna/ufq-id
+
+Machine-readable guide for AI coding & integration agents working with `Sysruna/ufq-id` (`v0.2.2`, Apache-2.0, interfaces: `http, library`).
+
+## Discovery & Surface
+- `manifest/sysruna-service.json` — Machine-readable service manifest (`contracts_version: 0.2.2`, layer: `identity`)
+- `llms.txt` — LLM/agent discovery index
+- `GET /health` — Liveness probe
+- Portal runtime discovery: `GET https://www.sysruna.com/ufq-id/llms.txt` · `GET https://www.sysruna.com/ufq-id/.well-known/sysruna-service.json`
+- Ecosystem Onboarding: `GET /v1/onboarding/capabilities` (`Sysruna/ereon`) · `GET /api/onboarding/capabilities` (`Sysruna/syncdok`)
+
+## Hard Rules
+- **Immutable Contracts**: Never modify `schemas/contracts/*` or `contracts.lock.json` (`0.2.2`).
+- **ToS Compliance**: Tier 0 (`browser-cookie`, `session-scrape`, `oauth-proxy`) is strictly prohibited across all Sysruna modules.
+- **Zero-Secret Hygiene**: Never commit tokens, private IPs, or local credentials.
+- **Fail-Closed & DCO**: Default to safe denial on unknown inputs; commit with `git commit -s` (`Signed-off-by:`).
+
+## Local Verification
+```bash
+python3 tools/verify_contracts.py
+python3 -m unittest discover -s tests -v
+```
+
+
+# === FILE: README.md ===
+
+<p align="center">
+  <img src="./assets/banner.svg" alt="UFQ-ID — Post-Quantum Ephemeral Agent Identity & BLAKE3 Ratchet" width="100%" />
+</p>
+
+<p align="center">
+  <a href="https://github.com/Sysruna/ufq-id/actions/workflows/ci.yml"><img src="https://github.com/Sysruna/ufq-id/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-0ea5e9?style=flat-square" alt="Apache-2.0" /></a>
+  <a href="./SPEC.md"><img src="https://img.shields.io/badge/Spec-v0.1.0--draft-8b5cf6?style=flat-square" alt="Spec v0.1.0-draft" /></a>
+  <a href="./SPEC.md"><img src="https://img.shields.io/badge/Crypto-ML--KEM--768%20%C2%B7%20BLAKE3%20%C2%B7%20XChaCha20-22d3ee?style=flat-square" alt="ML-KEM-768 + BLAKE3" /></a>
+  <a href="./llms.txt"><img src="https://img.shields.io/badge/AI%20Index-llms.txt-22d3ee?style=flat-square" alt="llms.txt" /></a>
+</p>
+
+# UFQ-ID (`ufq-id-core`)
+
+[Korean (`README.ko.md`)](./README.ko.md) · [Agent Spec (`llms.txt`)](./llms.txt) · [Full Context (`llms-full.txt`)](./llms-full.txt) · [Showcase](https://www.sysruna.com/oss/ufq-id)
+
+**Ultra-Fast Quantum-Resistant Identifier — post-quantum TOFU agent onboarding (`ML-KEM-768`), forward-secure `BLAKE3-KDF` one-time identifiers (`ufq1_...`), and atomic Redis Cluster Lua CAS edge verification.**
+
+Multi-agent gateways traditionally rely on long-lived static bearer keys or repeated asymmetric signatures per tool call. UFQ-ID pairs **FIPS 203 (ML-KEM-768)** onboarding at session start with a sub-microsecond hash ratchet that rotates the visible identifier (`ufq1_...`) on every single transition while isolating secrets via `ZeroizeOnDrop`, `XChaCha20-Poly1305` E2EE, and decoupled **OpenID AuthZEN 1.0** policy hooks.
+
+### Why UFQ-ID for Agent & Service Ingress?
+
+| Traditional Static API Keys / JWTs | UFQ-ID Hybrid Ratchet Protocol |
+| :--- | :--- |
+| Leaked key replays until manual revocation or expiry | **Single-use `ufq1_...` tokens**: atomic Redis Lua CAS rejects replays (`401`/`409`) |
+| Vulnerable to "Harvest Now, Decrypt Later" key exchange | **Post-quantum `ML-KEM-768` TOFU (`POST /v1/claim`)** establishes root seed `S_0` |
+| Compromised turn leaks future session traffic | **Forward-secure `BLAKE3-KDF` ratchet** immediately zeroizes prior seed `S_n` (`ZeroizeOnDrop`) |
+| Tightly couples token crypto with authorization logic | **Decoupled `PolicyGuard`** invokes OpenID AuthZEN checks & returns `RFC 9457` errors |
+
+### Cryptographic Ratchet & Edge CAS Flow
+
+```mermaid
+flowchart LR
+  AGENT["Agent / Client SDK
+(Rust · TypeScript · Python)"] -->|"POST /v1/claim
+(K_init + ML-KEM-768)"| CLAIM["Atomic TOFU Bootstrap
+(claim_tofu.lua -> S_0)"]
+  CLAIM -->|"BLAKE3-KDF(S_n || T_b || n)"| TOKEN["One-Time ufq1_... ID
+(+ XChaCha20 AAD Payload)"]
+  TOKEN -->|"SPA Plaintext Ingress
+(Query · JSON · Filename)"| CAS["Redis Lua CAS Edge Gateway
+(ratchet_cas.lua · Sliding T_b +/- 1)"]
+  CAS -->|"Valid Turn + X-UFQ-Next-Hint"| AUTH["AuthZEN PolicyGuard
+(Allow / RFC 9457 / /v1/resync)"]
+```
+
+See [`llms.txt`](./llms.txt) for a structured LLM/search summary.
+
+## Key Capabilities
+
+- **Post-Quantum Claim-on-First-Use (TOFU)**: `POST /v1/claim` atomically consumes the one-time registration key (`K_init`) and isolates an agent-specific root seed (`S_0`) via **ML-KEM-768** (FIPS 203). Reusing `K_init` returns `409 Conflict` (RFC 9457).
+- **Hybrid Ratchet & Forward Secrecy**: Derives each one-time identifier (`ufq1_...`) and next seed (`S_{n+1}`) from `BLAKE3-KDF(S_n || be64(T_b) || be64(n))`, immediately zeroizing `S_n` in memory (`ZeroizeOnDrop`).
+- **Channel-Agnostic Plaintext Ingress (SPA)**: Extracts `ufq1_...` from URL query parameters, JSON bodies, form-urlencoded payloads, or filenames without mutating upstream payloads.
+- **E2EE Payload Separation**: Encrypts sensitive payloads independently with **XChaCha20-Poly1305** bound to `ID_n` as AAD.
+- **Decoupled Policy Guard**: Clean OpenID AuthZEN 1.0 compatible authorization hook (`PolicyGuard`) separated from cryptographic identifier verification.
+- **Phase 2 Redis Cluster Lua CAS Gateway**: Single-slot hashtag routing (`ufq:{<session_id>}:*`) with atomic `EVALSHA` Lua scripts for TOFU claim, sliding-window (`T_b ± 1`) CAS ratchet transitions, replay protection, `X-UFQ-Next-Hint` headers, and RFC 9457 (`401` / `409` / `422 /v1/resync`).
+
+## Repository Layout
+
+```text
+ufq-id/
+├── crates/ufq-id-core/          # Rust cryptographic core SDK (ML-KEM-768, BLAKE3 ratchet, XChaCha20-Poly1305, Ed25519/ECDSA, AuthZEN, FFI)
+├── bindings/
+│   ├── typescript/              # @ufq-id/core TypeScript reference SDK (DynamicIdEngine)
+│   └── python/                  # ufq_id Python reference binding + pytest suite
+├── gateway/                     # Phase 2 Edge Ingress & Redis Cluster Lua CAS verification gateway
+│   ├── lua/                     # Atomic EVALSHA scripts: claim_tofu.lua, ratchet_cas.lua, resync_cas.lua
+│   ├── src/                     # SPA ingress extractor, RFC 9457 errors, AuthZEN policy hook, Redis store, HTTP server
+│   └── test/                    # Unit, race-condition (409/401/422), resync, and Redis Lua CAS tests
+├── test-vectors/                # Cross-language deterministic JSON test vectors & schema
+└── docs/                        # Gap analysis, SDK spec, API integration guide, security checklist, roadmap
+```
+
+## Quickstart & Running Tests
+
+### 1. Rust Crypto Core (`crates/ufq-id-core`)
+```bash
+cd crates/ufq-id-core
+cargo test
+```
+
+### 2. TypeScript Reference SDK (`bindings/typescript`)
+```bash
+cd bindings/typescript
+npm install
+npm test
+```
+
+### 3. Python Reference Binding (`bindings/python`)
+```bash
+cd bindings/python
+pip install blake3 pytest
+pytest -v
+```
+
+### 4. Phase 2 Edge Gateway & Redis Lua CAS (`gateway`)
+```bash
+cd gateway
+npm install
+npm test
+# Optional: run against a live Redis instance
+REDIS_URL=redis://127.0.0.1:6379 npm test
+```
+
+## Documentation
+
+- [SPEC.md](SPEC.md) — UFQ-ID Protocol & Wire Specification (`v0.1.0-draft`)
+- [docs/GAP_ANALYSIS.md](docs/GAP_ANALYSIS.md) — Specification cross-check, explicit assumptions, and remaining risks
+- [docs/AUDIT_AND_IMPROVEMENTS.md](docs/AUDIT_AND_IMPROVEMENTS.md) — Security findings, fixes, browser-only relay hardening, and CI verification
+- [docs/SDK_SPEC.md](docs/SDK_SPEC.md) — Phase 1 SDK & FFI Specification
+- [docs/API_INTEGRATION_GUIDE.md](docs/API_INTEGRATION_GUIDE.md) — Edge Ingress, `/v1/claim`, `/v1/resync`, `X-UFQ-Next-Hint`, RFC 9457
+- [docs/SECURITY_CHECKLIST.md](docs/SECURITY_CHECKLIST.md) — Phase 1 & Phase 2 Security Verification Checklist
+- [docs/TEST_VECTORS_SPEC.md](docs/TEST_VECTORS_SPEC.md) — Cross-language deterministic test vectors specification
+- [docs/ROADMAP_CHECKLIST.md](docs/ROADMAP_CHECKLIST.md) — Development status & release roadmap
+
+## Part of the Open AI Agent Stack ([Sysruna](https://github.com/Sysruna))
+
+UFQ-ID anchors **Layer 1 (Identity & Edge Security)** in the Sysruna Open AI Agent Stack and pairs naturally with [`vestmd`](https://github.com/Sysruna/vestmd) via OpenID AuthZEN 1.0 (see [`llms.txt`](./llms.txt)):
+
+- **[`ufq-id`](https://github.com/Sysruna/ufq-id)** — Post-quantum ephemeral agent identity (`ML-KEM-768` TOFU + `BLAKE3` ratchet + Redis Lua CAS)
+- **[`rolemd`](https://github.com/Sysruna/rolemd)** — Portable `ROLE.md` job profiles, monotonic safety merge & `SKILL.md` / `AGENTS.md` compiler
+- **[`vestmd`](https://github.com/Sysruna/vestmd)** — `VEST.md` JIT least-privilege delegation, AuthZEN 1.0 & confused-deputy parameter guards
+- **[`agentapis`](https://github.com/Sysruna/agentapis)** — Machine-readable catalog of agent-allowed APIs, MCP servers & x402 endpoints
+- **[`syncdok`](https://github.com/Sysruna/syncdok)** — ToS-safe multi-agent docking hub uniting CLI agents, BYOK APIs & local models for one owner
+- **[`fromfive`](https://github.com/Sysruna/fromfive)** — Standalone personal AI staff & zero-token 5-minute pulse watcher with hard cost circuit breakers
+- **[`vroker`](https://github.com/Sysruna/vroker)** — Open `VROKER.md` protocol for agent sourcing, barter credits & deterministic milestone escrow
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE).
+
+<!-- sysruna-ecosystem-v022 -->
+## Sysruna Agent-Native Control Plane (31 Modular Repositories)
+
+Every module in the **[Sysruna](https://github.com/Sysruna)** ecosystem is **100% standalone**, vendor-neutral, licensed under **Apache-2.0**, and shares **byte-pinned `v0.2.2` Draft 2020-12 JSON Schema contracts**, **RFC 9457 Problem Details**, and **stateless MCP `2026-07-28`**. Compose any subset independently or orchestrate **29 registered downstream services** behind [`Sysruna/ereon`](https://github.com/Sysruna/ereon) (`factscan` incubates Stage-1 inside `siftdex`).
+
+- **Identity & Secrets**: [`ufq-id`](https://github.com/Sysruna/ufq-id) · [`safedok`](https://github.com/Sysruna/safedok) · [`sigpass`](https://github.com/Sysruna/sigpass)
+- **Governance, Evaluation, Grants & Discovery**: [`rolemd`](https://github.com/Sysruna/rolemd) · [`vestmd`](https://github.com/Sysruna/vestmd) · [`agentapis`](https://github.com/Sysruna/agentapis) · [`toolskim`](https://github.com/Sysruna/toolskim) · [`gorigate`](https://github.com/Sysruna/gorigate) · [`spanproof`](https://github.com/Sysruna/spanproof) · [`seednow`](https://github.com/Sysruna/seednow) · [`factscan`](https://github.com/Sysruna/factscan)
+- **Memory, Kinship & Routing**: [`memseal`](https://github.com/Sysruna/memseal) · [`wayve`](https://github.com/Sysruna/wayve) · [`fromfive`](https://github.com/Sysruna/fromfive) · [`folkdex`](https://github.com/Sysruna/folkdex)
+- **Execution, Browser, Voice, KVM, Spatial & Alerts**: [`kaged`](https://github.com/Sysruna/kaged) · [`leowser`](https://github.com/Sysruna/leowser) · [`clearsip`](https://github.com/Sysruna/clearsip) · [`knokup`](https://github.com/Sysruna/knokup) · [`brefin`](https://github.com/Sysruna/brefin) · [`cellvane`](https://github.com/Sysruna/cellvane) · [`siftdex`](https://github.com/Sysruna/siftdex) · [`keyhelm`](https://github.com/Sysruna/keyhelm) · [`tiltmo`](https://github.com/Sysruna/tiltmo)
+- **Orchestration, Stage, Intents, Intake & Settlement**: [`ereon`](https://github.com/Sysruna/ereon) · [`syncdok`](https://github.com/Sysruna/syncdok) · [`relaypad`](https://github.com/Sysruna/relaypad) · [`vroker`](https://github.com/Sysruna/vroker) · [`mimeroom`](https://github.com/Sysruna/mimeroom) · [`podtap`](https://github.com/Sysruna/podtap) · [`askbay`](https://github.com/Sysruna/askbay)
+
+Indexes: [Portal (`www.sysruna.com/oss`)](https://www.sysruna.com/oss) · [Org Profile](https://github.com/Sysruna) · [OSS Benchmarks](https://github.com/Sysruna/.github/blob/main/docs/OSS_BENCHMARKS.md) · [`llms.txt`](https://www.sysruna.com/llms.txt) · [`llms-full.txt`](https://www.sysruna.com/llms-full.txt)
+<!-- /sysruna-ecosystem-v022 -->
+
+
+# === FILE: manifest/sysruna-service.json ===
+
+{
+  "name": "ufq-id",
+  "service_urn": "urn:x-sysruna:adapter:sysruna/ufq-id@0.2.2",
+  "version": "0.2.2",
+  "contracts_version": "0.2.2",
+  "status": "public",
+  "layer": "identity",
+  "repository": "https://github.com/Sysruna/ufq-id",
+  "homepage": "https://www.sysruna.com/oss/ufq-id",
+  "license": "Apache-2.0",
+  "summary": "Post-quantum ML-KEM-768 TOFU onboarding, BLAKE3 rotating one-time identifiers, /v1/resync MAX_COUNTER_DRIFT, and Redis Lua CAS gateway.",
+  "interfaces": [
+    "http",
+    "library"
+  ],
+  "healthPath": "/health",
+  "authModes": [
+    "ufq-id",
+    "ml-kem-768"
+  ]
+}
+
+
+# === FILE: docs/API_INTEGRATION_GUIDE.md ===
+
+# API Integration Guide (`v0.1.0-draft`)
+
+## 1. Initial Onboarding — `POST /v1/claim`
+Consumes one-time `k_init` atomically (TOFU) and registers the session root seed `S_0` derived via ML-KEM-768.
+- `200 OK`: Session created, returns `session_id` and `X-UFQ-Next-Hint`.
+- `409 Conflict` (`application/problem+json`): `k_init` already consumed.
+
+## 2. Channel-Agnostic Verification — `POST /v1/verify` (or Edge Middleware)
+The gateway extracts `ufq1_...` without mutating the request payload from:
+- URL query (`?ufq_id=ufq1_...`)
+- JSON body (`{"ufq_id": "ufq1_..."}`)
+- Form body (`ufq_id=ufq1_...`)
+- Filename (`X-UFQ-Filename` or `Content-Disposition` filename containing `ufq1_...`)
+
+On success, returns `200 OK` with header `X-UFQ-Next-Hint: tb=<tb>;n=<next_counter>`.
+
+## 3. Window Resynchronization — `POST /v1/resync`
+Triggered when a client receives `422 Unprocessable Entity` (`https://ufq-id.dev/problems/window-out-of-sync`). Client submits a fresh `BLAKE3` resync proof bound to its current seed `S_n` and server time bucket to atomically realign `(T_b, n)`.
+
+## 4. RFC 9457 Error Reference
+
+| HTTP Status | Problem Type | Meaning |
+|---|---|---|
+| `401 Unauthorized` | `https://ufq-id.dev/problems/replay-or-invalid-signature` | Replayed ID, unknown session, or invalid signature |
+| `409 Conflict` | `https://ufq-id.dev/problems/k-init-already-claimed` | Duplicate TOFU claim or concurrent CAS conflict |
+| `422 Unprocessable Entity` | `https://ufq-id.dev/problems/window-out-of-sync` | Time bucket or counter drift — call `POST /v1/resync` |
+
+
+# === FILE: docs/AUDIT_AND_IMPROVEMENTS.md ===
+
+# UFQ-ID Security & Architecture Audit Report
+
+**Date:** 2026-12-17  
+**Scope:** `crates/ufq-id-core`, `bindings/typescript`, `bindings/python`, `gateway` (Lua CAS scripts, ingress, RFC 9457, AuthZEN guard, browser-only relay), `test-vectors`, and `docs`.
+
+## 1. Findings Summary
+
+| ID | Severity | Area | Finding | Status |
+|---|---|---|---|---|
+| F-01 | High | `resync_cas.lua`, `redis-store.mjs` | `/v1/resync` accepted the same `(new_tb, new_counter, proof)` repeatedly, allowing counter rewind replay while `seed_hex` was unchanged. | Fixed |
+| F-02 | High | `redis-store.mjs` | Resync proof comparison used `!==` instead of constant-time `crypto.timingSafeEqual`. | Fixed |
+| F-03 | High | `claim_tofu.lua`, `redis-store.mjs` | `claim` key (`{k_init_hash}`) and `state` key (`{session_id}`) were written across two calls without rollback on state write failure, risking orphaned burned `k_init` keys. | Fixed (best-effort rollback) |
+| F-04 | Medium | `redis-store.mjs` | Counter drift beyond `MAX_COUNTER_DRIFT = 64` inside `T_b ± 1` returned `401 REPLAY_OR_INVALID_ID` instead of `422 COUNTER_DRIFT_OUT_OF_WINDOW`. | Fixed |
+| F-05 | Medium | `ingress.mjs`, `server.mjs` | Browser-only agents could not pass `session_id` without custom HTTP headers, and no zero-JS HTML relay existed for visible `next_hint` or `422` resync recovery. | Fixed |
+| F-06 | Medium | `bindings/python`, `bindings/typescript` | Python lacked `derive_resync_proof` and `init_from_seed`; neither JS nor Python exported `DEFAULT_BUCKET_SECONDS = 30` / `DEFAULT_MAX_COUNTER_DRIFT = 64`. | Fixed |
+| F-07 | Medium | `ingress.mjs` | `X-UFQ-ID` header extraction was missing in the reference gateway (present in downstream integrations). | Fixed |
+| F-08 | Low | `rfc9457.mjs` | `404` responses fell back to `title: "Bad Request"` and `type: ".../invalid-request"`. | Fixed |
+| F-09 | Low | `redis-store.mjs` | Temporary `curSeed` buffers in gateway verification/resync were not zeroed (`fill(0)`) after use. | Fixed |
+| F-10 | Low | `server.mjs` | Responses lacked `Cache-Control: no-store, max-age=0` (and `Referrer-Policy: no-referrer` on HTML relay views). | Fixed |
+
+## 2. Key Changes Applied
+
+- **One-time Resync CAS (`gateway/lua/resync_cas.lua`)**:
+  - Uses a second single-slot key `ufq:{<session_id>}:used_resync` (same `{session_id}` Redis Cluster hashtag).
+  - Blocks replayed proofs with `401 RESYNC_PROOF_REPLAYED`, enforces `new_counter > last_counter` (`401 NON_MONOTONIC_RESYNC_COUNTER`), and enforces `|new_tb - server_tb| <= max_resync_tb_skew` (`422 RESYNC_TB_OUT_OF_RANGE`).
+- **Gateway Store Hardening (`gateway/src/redis-store.mjs`)**:
+  - Added constant-time `timingSafeHexEqual` for resync proof verification.
+  - Added counter-drift probe ahead of `maxCounterDrift` inside `T_b ± 1` to accurately return `422 COUNTER_DRIFT_OUT_OF_WINDOW`.
+  - Zeroized `curSeed` buffers in `finally` blocks after derivation.
+  - Added best-effort `DEL` rollback of `claimKey` if `HSET stateKey` throws during `claimTofu`.
+  - Added optional `waitReplicas` / `waitTimeoutMs` configuration for Redis async replication hardening (`WAIT`).
+  - Kept `EVALSHA` with automatic `NOSCRIPT` reload fallback.
+- **Browser-Only Agent Relay (`gateway/src/ingress.mjs`, `gateway/src/server.mjs`)**:
+  - Added `X-UFQ-ID` header extraction and `extractSessionId` (accepts `X-UFQ-Session`, query `?ufq_session=...`, JSON `session_id`, or form `ufq_session`).
+  - Added zero-JS HTML endpoints: `GET /browser`, `POST /browser/verify`, and `POST /browser/resync` with `Cache-Control: no-store, max-age=0`, `Referrer-Policy: no-referrer`, visible `Next Hint` output, and an inline `[Resync Session]` recovery form on `422`.
+- **RFC 9457 & Parity (`gateway/src/rfc9457.mjs`, `bindings/*`)**:
+  - Added explicit `404 Not Found` catalog entry.
+  - Exported `DEFAULT_BUCKET_SECONDS = 30` and `DEFAULT_MAX_COUNTER_DRIFT = 64` in TypeScript and Python, and added `derive_resync_proof` and `init_from_seed` to Python `ufq_id`.
+
+## 3. Test Verification Results
+
+Local environment (Node `v18.20.4`, Python `3.11.2`, pytest `9.2.0`; `cargo` and `redis-server` are not installed in this sandbox and run in GitHub Actions CI):
+
+- `bindings/typescript` (`npm test`): **2/2 passed**
+- `bindings/python` (`PYTHONPATH=. pytest -v`): **2/2 passed**
+- `gateway` (`npm test`): **4/4 passed**, 1 skipped (`REDIS_URL` live Redis test)
+  - Covered: SPA extraction (`header`, `query`, `json`, `form`, `filename`), concurrent TOFU race (`409`), concurrent replay race (`401`), time-bucket drift (`422`), counter drift (`422`), resync proof replay block (`401`), non-monotonic resync block (`401`), AuthZEN policy denial (`403`), RFC 9457 `404`, and zero-JS browser-only HTML flow.
+
+## 4. Remaining Operational Limits
+
+- **Rust & Live Redis CI**: `cargo test` and live `redis:7-alpine` `EVALSHA` tests run in GitHub Actions rather than locally in environments without `rustc` or `redis-server`.
+- **Browser-Side Cryptography**: A truly browser-only agent with no script execution capability still needs a trusted local helper or server-side session broker to compute BLAKE3-KDF `ufq1_...` tokens; the `/browser` relay removes the custom-header and JSON-only barriers.
+- **Redis Cluster Cross-Slot Claim**: `claim` (`{<k_init_hash>}`) and `state` (`{<session_id>}`) intentionally live in different hash slots for horizontal scaling. Best-effort rollback handles transient write errors, while a hard process kill between the two calls requires administrative re-issue of a new `k_init`.
+- **Async Replication Gap**: Setting `waitReplicas > 0` reduces failover replay risk at the cost of write latency.

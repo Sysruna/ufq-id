@@ -1,5 +1,7 @@
 # Security Policy
 
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/Sysruna/ufq-id/badge)](https://securityscorecards.dev/viewer/?uri=github.com/Sysruna/ufq-id)
+
 ## Supported Versions
 
 | Version | Supported |
